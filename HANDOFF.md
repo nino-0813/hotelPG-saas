@@ -34,8 +34,8 @@ MacBook ProとMac miniは共通の [`HANDOFF.md`](https://github.com/nino-0813/h
 リポジトリのルートで次を実行すると、作業ブランチを切り替えずに読めます。
 
 ```bash
-git fetch origin refs/heads/docs/codex-handoff:refs/remotes/origin/docs/codex-handoff
-git show refs/remotes/origin/docs/codex-handoff:HANDOFF.md
+git fetch origin refs/heads/docs/codex-handoff:refs/remotes/origin/docs/codex-handoff &&
+  git show refs/remotes/origin/docs/codex-handoff:HANDOFF.md
 ```
 
 ## 今後の更新
