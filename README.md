@@ -1,5 +1,11 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## 公式サイトの予約完了計測
+
+公式サイトの決済完了画面は `POST /api/public/booking-confirmation` で予約を照合します。予約台帳で公式サイト経由のオンライン予約が確定し、Stripe が支払い済みである場合だけ、匿名の取引 ID、金額、通貨を返します。予約台帳への登録待ちは HTTP 202 で、公式サイトが再試行します。
+
+2026年12月3日のリリースでは、支払い済み・未払い・台帳未登録・再照合の分岐をテストし、本番で不正な入力に HTTP 400、該当予約のない入力に HTTP 202 が返ることを確認しました。実際の広告経由予約の突合は初回決済後に行います。
+
 ## Getting Started
 
 First, run the development server:
