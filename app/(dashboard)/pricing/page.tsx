@@ -19,7 +19,9 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
     db.from("public_seasonal_room_rates").select("*").order("start_date", { ascending: false }).returns<PublicSeasonalRoomRateRow[]>(),
     searchParams,
   ]);
-  const roomSettings = settings ?? [];
+  const allSettings = settings ?? [];
+  // 公式サイトは PG-III を 3名・4名・メゾネットで扱う。PG3 / family は使われていないので画面に出さない。
+  const roomSettings = allSettings.filter((row) => !(row.property_code === "PG3" && row.room_type === "family"));
   const seasonalRates = seasons ?? [];
 
   return <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
@@ -32,7 +34,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
 
     <section className="mt-10"><div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><h2 className="text-lg font-semibold">期間限定料金</h2><p className="mt-1 text-sm text-neutral-500">繁忙期やイベント期間に、基本料金より優先して適用します。</p></div><p className="text-xs font-medium text-neutral-500">{seasonalRates.length}件の設定</p></div>
       <details className="group rounded-xl border border-blue-200 bg-blue-50/50 shadow-sm"><summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-sm font-semibold text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"><span>＋ 新しい期間限定料金を追加</span><span aria-hidden="true" className="text-lg transition-transform group-open:rotate-45">＋</span></summary><div className="border-t border-blue-100 p-4 sm:p-5"><SeasonalForm settings={roomSettings} /></div></details>
-      <div className="mt-5 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">{seasonalRates.length ? <div className="hidden grid-cols-[minmax(180px,1.35fr)_minmax(150px,1fr)_minmax(190px,1.2fr)_150px_90px] gap-4 border-b border-neutral-200 bg-neutral-50 px-5 py-3 text-xs font-medium text-neutral-500 lg:grid"><span>設定名・対象</span><span>適用期間</span><span>曜日別料金</span><span>優先度</span><span className="text-right">状態</span></div> : null}{seasonalRates.map((row) => <SeasonalRateRow key={row.id} settings={roomSettings} row={row} />)}{seasonalRates.length === 0 ? <div className="px-5 py-10 text-center text-sm text-neutral-500">期間限定料金はまだ登録されていません。</div> : null}</div></section>
+      <div className="mt-5 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">{seasonalRates.length ? <div className="hidden grid-cols-[minmax(180px,1.35fr)_minmax(150px,1fr)_minmax(190px,1.2fr)_150px_90px] gap-4 border-b border-neutral-200 bg-neutral-50 px-5 py-3 text-xs font-medium text-neutral-500 lg:grid"><span>設定名・対象</span><span>適用期間</span><span>曜日別料金</span><span>優先度</span><span className="text-right">状態</span></div> : null}{seasonalRates.map((row) => <SeasonalRateRow key={row.id} settings={allSettings} row={row} />)}{seasonalRates.length === 0 ? <div className="px-5 py-10 text-center text-sm text-neutral-500">期間限定料金はまだ登録されていません。</div> : null}</div></section>
   </main>;
 }
 
