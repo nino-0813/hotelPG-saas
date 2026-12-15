@@ -1,6 +1,7 @@
 import { addMonths, eachDayOfInterval, endOfMonth, format, getDay, isValid, parse, startOfMonth } from "date-fns";
 import { ja } from "date-fns/locale";
 import Link from "next/link";
+import { pickBestSeasonalRateForDate } from "@/lib/availability/seasonal-room-rates";
 import type { PublicRoomSettingRow, PublicSeasonalRoomRateRow } from "@/lib/types/public-catalog";
 
 function resolveMonth(value?: string) {
@@ -34,11 +35,13 @@ export function RateCalendar({ month, settings, rates }: { month?: string; setti
         <thead><tr className="bg-neutral-50"><th className="sticky left-0 z-20 min-w-52 border-b border-r border-neutral-200 bg-neutral-50 px-4 py-3 text-left">施設・部屋タイプ</th>{days.map((day) => <th key={day.toISOString()} className={`min-w-20 border-b border-r border-neutral-200 px-2 py-2 text-center ${getDay(day) === 0 ? "text-red-600" : getDay(day) === 6 ? "text-blue-600" : "text-neutral-600"}`}><span className="block text-sm">{format(day, "d")}</span><span>{format(day, "E", { locale: ja })}</span></th>)}</tr></thead>
         <tbody>{settings.map((setting) => <tr key={setting.id}><th className="sticky left-0 z-10 border-b border-r border-neutral-200 bg-white px-4 py-3 text-left"><span className="block font-semibold text-neutral-900">{setting.display_name}</span><span className="mt-0.5 block font-normal text-neutral-400">{setting.property_code} / {setting.room_type}</span></th>{days.map((day) => {
           const date = format(day, "yyyy-MM-dd");
-          const matching = rates.filter((rate) => rate.is_active && rate.property_code === setting.property_code && rate.room_type === setting.room_type && rate.start_date <= date && rate.end_date >= date).sort((a, b) => b.priority - a.priority)[0];
+          // 公式サイト・決済と同じ選び方（優先度 → 期間の短いほう → 新しいほう）。
+          const candidates = rates.filter((rate) => rate.is_active && rate.property_code === setting.property_code && rate.room_type === setting.room_type && rate.start_date <= date && rate.end_date >= date);
+          const matching = pickBestSeasonalRateForDate(candidates, date);
           const standard = priceForDay(setting, day);
           const price = matching ? priceForDay(matching, day) : standard;
           const changed = Boolean(matching && price !== standard);
-          return <td key={`${setting.id}-${date}`} title={matching ? `${matching.name}（基本 ${standard.toLocaleString("ja-JP")}円）` : "基本料金"} className={`border-b border-r border-neutral-200 px-2 py-3 text-center tabular-nums ${changed ? "bg-amber-100 font-bold text-amber-900" : matching ? "bg-blue-50 font-semibold text-blue-900" : "text-neutral-700"}`}><span className="block">{price.toLocaleString("ja-JP")}</span>{changed ? <span className="mt-1 block text-[10px] font-medium">変更</span> : null}</td>;
+          return <td key={`${setting.id}-${date}`} title={matching ? `${matching.name}（基本 ${standard.toLocaleString("ja-JP")}円）${candidates.length > 1 ? `／ほかに${candidates.length - 1}件の期間限定料金と重複` : ""}` : "基本料金"} className={`border-b border-r border-neutral-200 px-2 py-3 text-center tabular-nums ${changed ? "bg-amber-100 font-bold text-amber-900" : matching ? "bg-blue-50 font-semibold text-blue-900" : "text-neutral-700"}`}><span className="block">{price.toLocaleString("ja-JP")}</span>{changed ? <span className="mt-1 block text-[10px] font-medium">変更</span> : null}</td>;
         })}</tr>)}</tbody>
       </table>
     </div>
