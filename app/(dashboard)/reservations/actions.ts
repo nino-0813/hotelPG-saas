@@ -6,7 +6,9 @@ import { buildReservationConfirmedEmail } from "@/lib/mail/reservation-confirmed
 import {
   defaultThankYouTemplate,
   fillThankYouTemplate,
+  isThankYouSegment,
   thankYouTemplateKey,
+  type ThankYouSegment,
 } from "@/lib/mail/thank-you";
 import { reservationBreakfastFee, reservationRevenue, withReservationAmounts } from "@/lib/revenue";
 import { dateOrdinal, stayDates, sumNightlyRates, validateNightlyRates, type NightlyRate } from "@/lib/reservations/nightly-rates";
@@ -648,6 +650,8 @@ export type GuestEmailDraft = {
   from: string;
   mailKind: "check_in" | "reservation_confirmed" | "thank_you";
   language: GuestEmailLanguage;
+  /** サンキューメールのお客さまの種類 */
+  segment?: ThankYouSegment;
 };
 
 function splitReservationRoomJoin(r: {
@@ -769,7 +773,9 @@ export async function getCheckInEmailDraft(
 async function buildThankYouEmailDraft(
   reservationId: string,
   requestedLanguage?: GuestEmailLanguage,
+  requestedSegment?: ThankYouSegment,
 ): Promise<{ draft?: GuestEmailDraft; error?: string }> {
+  const segment: ThankYouSegment = isThankYouSegment(requestedSegment) ? requestedSegment : "general";
   const supabase = await createClient();
   const { data: r, error } = await supabase
     .from("reservations")
@@ -787,7 +793,7 @@ async function buildThankYouEmailDraft(
   const { data: template, error: templateError } = await supabase
     .from("guest_mail_templates")
     .select("subject, body")
-    .eq("key", thankYouTemplateKey(language))
+    .eq("key", thankYouTemplateKey(language, segment))
     .maybeSingle();
   if (templateError) {
     console.error("[thank-you mail] template read failed", templateError);
@@ -801,7 +807,7 @@ async function buildThankYouEmailDraft(
     checkOutDate: r.check_out_date,
   };
 
-  const fallback = defaultThankYouTemplate(language);
+  const fallback = defaultThankYouTemplate(language, segment);
 
   return {
     draft: {
@@ -811,6 +817,7 @@ async function buildThankYouEmailDraft(
       from: process.env.GMAIL_SENDER_EMAIL || "me",
       mailKind: "thank_you",
       language,
+      segment,
     },
   };
 }
@@ -818,8 +825,9 @@ async function buildThankYouEmailDraft(
 export async function getThankYouEmailDraft(
   reservationId: string,
   language?: GuestEmailLanguage,
+  segment?: ThankYouSegment,
 ) {
-  return await buildThankYouEmailDraft(reservationId, language);
+  return await buildThankYouEmailDraft(reservationId, language, segment);
 }
 
 export async function getReservationConfirmedEmailDraft(

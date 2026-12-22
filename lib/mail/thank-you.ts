@@ -4,63 +4,37 @@
  * 保存先がまだ無い・読めないときは、ここの既定文面を使う（DBの初期値と同じ内容）。
  */
 
+import { DEFAULT_THANK_YOU_TEMPLATES, THANK_YOU_NOTE_MARKERS } from "./thank-you-defaults";
+
 export type ThankYouLanguage = "ja" | "en";
 
-export const THANK_YOU_TEMPLATE_KEY = "thank_you";
-export const THANK_YOU_EN_TEMPLATE_KEY = "thank_you_en";
+/** お客さまの種類。送信画面とメール文面画面で選ぶ */
+export type ThankYouSegment = "general" | "cyclist" | "family" | "business";
 
-export function thankYouTemplateKey(language: ThankYouLanguage) {
-  return language === "en" ? THANK_YOU_EN_TEMPLATE_KEY : THANK_YOU_TEMPLATE_KEY;
+export const THANK_YOU_SEGMENTS: { segment: ThankYouSegment; label: string }[] = [
+  { segment: "general", label: "一般" },
+  { segment: "cyclist", label: "サイクリスト" },
+  { segment: "family", label: "家族・グループ" },
+  { segment: "business", label: "お仕事" },
+];
+
+export function isThankYouSegment(value: unknown): value is ThankYouSegment {
+  return THANK_YOU_SEGMENTS.some((s) => s.segment === value);
 }
 
-export const DEFAULT_THANK_YOU_SUBJECT =
-  "HOTEL PGにお泊まりいただき、ありがとうございました";
+/** guest_mail_templates の key。一般は従来どおり thank_you / thank_you_en */
+export function thankYouTemplateKey(language: ThankYouLanguage, segment: ThankYouSegment = "general") {
+  const base = segment === "general" ? "thank_you" : `thank_you_${segment}`;
+  return language === "en" ? `${base}_en` : base;
+}
 
-export const DEFAULT_THANK_YOU_BODY = [
-  "{お名前} 様",
-  "",
-  "このたびはHOTEL PGにお泊まりいただき、ありがとうございました。",
-  "因島での時間は、いかがでしたか。",
-  "",
-  "よろしければ、Googleのクチコミで感想をお聞かせください。",
-  "良かったことも、気になったことも、率直な声をうかがえるとうれしいです。",
-  "これからHOTEL PGを選ぶ方の参考になり、私たちの改善にもつながります。",
-  "",
-  "▼ Googleのクチコミを書く（1〜2分ほどです）",
-  "https://g.page/r/CfqcXv7Y8NnHEAE/review",
-  "",
-  "お忘れ物やお気づきの点がありましたら、このメールにご返信ください。",
-  "またしまなみ海道・因島へお越しの際は、お待ちしております。",
-  "",
-  "HOTEL PG",
-  "電話: 070-8328-9154",
-].join("\n");
+export function defaultThankYouTemplate(language: ThankYouLanguage, segment: ThankYouSegment = "general") {
+  return DEFAULT_THANK_YOU_TEMPLATES[segment][language];
+}
 
-export const DEFAULT_THANK_YOU_EN_SUBJECT = "Thank you for staying at HOTEL PG";
-
-export const DEFAULT_THANK_YOU_EN_BODY = [
-  "Dear {お名前},",
-  "",
-  "Thank you for staying with us at HOTEL PG.",
-  "We hope you enjoyed your time on Innoshima.",
-  "",
-  "If you have a moment, we would love to hear about your stay in a Google review.",
-  "Whether it is something you enjoyed or something we could do better, your honest feedback helps future guests choose HOTEL PG and helps us improve.",
-  "",
-  "▼ Write a Google review (takes about 1–2 minutes)",
-  "https://g.page/r/CfqcXv7Y8NnHEAE/review",
-  "",
-  "If you left anything behind or have any comments, simply reply to this email.",
-  "We look forward to welcoming you back to Innoshima on the Shimanami Kaido.",
-  "",
-  "HOTEL PG",
-  "Phone: +81 70-8328-9154",
-].join("\n");
-
-export function defaultThankYouTemplate(language: ThankYouLanguage) {
-  return language === "en"
-    ? { subject: DEFAULT_THANK_YOU_EN_SUBJECT, body: DEFAULT_THANK_YOU_EN_BODY }
-    : { subject: DEFAULT_THANK_YOU_SUBJECT, body: DEFAULT_THANK_YOU_BODY };
+/** 本文に「ひと言」の書き換え用の行が残っていたら、その目印を返す（送信前の確認用） */
+export function leftoverNoteMarker(body: string): string | null {
+  return THANK_YOU_NOTE_MARKERS.find((marker) => body.includes(marker)) ?? null;
 }
 
 /** 画面に表示する差し込み項目の一覧（日本語版・英語版で共通） */

@@ -1,17 +1,21 @@
+import Link from "next/link";
+import clsx from "clsx";
 import { redirect } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { getCachedSupabaseAuth } from "@/lib/supabase/server";
 import {
   THANK_YOU_BODY_MAX,
   THANK_YOU_PLACEHOLDERS,
+  THANK_YOU_SEGMENTS,
   THANK_YOU_SUBJECT_MAX,
   defaultThankYouTemplate,
+  isThankYouSegment,
   thankYouTemplateKey,
   type ThankYouLanguage,
 } from "@/lib/mail/thank-you";
 import { saveThankYouTemplate } from "./actions";
 
-type SearchParams = Promise<{ saved?: string; error?: string; lang?: string }>;
+type SearchParams = Promise<{ saved?: string; error?: string; lang?: string; segment?: string }>;
 type TemplateRow = { key: string; subject: string; body: string; updated_at: string | null };
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -21,8 +25,8 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 const LANGUAGES: { language: ThankYouLanguage; title: string; note: string }[] = [
-  { language: "ja", title: "サンキューメール（日本語）", note: "お名前が日本語の予約では、こちらが最初に開きます。" },
-  { language: "en", title: "サンキューメール（English）", note: "お名前がローマ字の予約では、こちらが最初に開きます。送信画面で日本語と切り替えられます。" },
+  { language: "ja", title: "日本語", note: "お名前が日本語の予約では、こちらが最初に開きます。" },
+  { language: "en", title: "English", note: "お名前がローマ字の予約では、こちらが最初に開きます。送信画面で日本語と切り替えられます。" },
 ];
 
 const field = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100";
@@ -33,14 +37,14 @@ export default async function MailTemplatesPage({ searchParams }: { searchParams
   const { data: staff } = await supabase.from("staff").select("role").eq("id", user.id).maybeSingle();
   if (staff?.role !== "admin") redirect("/rooms");
 
-  const [{ data: rows, error: readError }, params] = await Promise.all([
-    supabase
-      .from("guest_mail_templates")
-      .select("key, subject, body, updated_at")
-      .in("key", LANGUAGES.map((l) => thankYouTemplateKey(l.language)))
-      .returns<TemplateRow[]>(),
-    searchParams,
-  ]);
+  const params = await searchParams;
+  const segment = isThankYouSegment(params.segment) ? params.segment : "general";
+  const segmentLabel = THANK_YOU_SEGMENTS.find((s) => s.segment === segment)?.label ?? "一般";
+  const { data: rows, error: readError } = await supabase
+    .from("guest_mail_templates")
+    .select("key, subject, body, updated_at")
+    .in("key", LANGUAGES.map((l) => thankYouTemplateKey(l.language, segment)))
+    .returns<TemplateRow[]>();
   if (readError) console.error("[mail-templates] read failed", readError);
 
   return (
@@ -49,9 +53,27 @@ export default async function MailTemplatesPage({ searchParams }: { searchParams
         <p className="text-sm font-medium text-blue-700">管理者設定</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950">メール文面</h1>
         <p className="mt-2 text-sm leading-6 text-neutral-500">
-          予約カードの「サンキューメール送信」を押したときに入る文面です。送信画面でその都度直すこともできます。
+          予約カードの「サンキューメール送信」を押したときに入る文面です。送信画面でお客さまの種類（一般・サイクリスト・家族/グループ・お仕事）と言語を選ぶと、ここで保存した文面が入ります。
         </p>
       </div>
+
+      <nav aria-label="お客さまの種類" className="mt-5 flex flex-wrap gap-2">
+        {THANK_YOU_SEGMENTS.map((s) => (
+          <Link
+            key={s.segment}
+            href={`/mail-templates?segment=${s.segment}`}
+            aria-current={s.segment === segment ? "page" : undefined}
+            className={clsx(
+              "inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-medium transition-colors",
+              s.segment === segment
+                ? "border-neutral-900 bg-neutral-900 text-white"
+                : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50",
+            )}
+          >
+            {s.label}
+          </Link>
+        ))}
+      </nav>
 
       <div className="mt-5 rounded-lg bg-neutral-50 p-4 text-sm text-neutral-700 ring-1 ring-neutral-200">
         <p className="font-medium text-neutral-900">差し込み（日本語・英語共通）</p>
@@ -64,14 +86,17 @@ export default async function MailTemplatesPage({ searchParams }: { searchParams
             </li>
           ))}
         </ul>
+        <p className="mt-2 text-xs text-neutral-500">
+          「【ひと言】」「[Personal note]」で始まる行は、送信画面で書き換えるか消さないと送信できません（書き忘れ防止）。
+        </p>
         <p className="mt-3 text-xs leading-5 text-amber-900">
           Googleのルールにより、割引・特典と引き換えにクチコミをお願いすることや、「良い評価を」とお願いすることはできません。
         </p>
       </div>
 
       {LANGUAGES.map(({ language, title, note }) => {
-        const row = rows?.find((r) => r.key === thankYouTemplateKey(language));
-        const fallback = defaultThankYouTemplate(language);
+        const row = rows?.find((r) => r.key === thankYouTemplateKey(language, segment));
+        const fallback = defaultThankYouTemplate(language, segment);
         // 行が無い＝保存先の準備（SQL）がまだ。初期文面を表示し、保存はできないようにする
         const notReady = Boolean(readError) || !row;
         const saved = params.saved === language;
@@ -84,9 +109,10 @@ export default async function MailTemplatesPage({ searchParams }: { searchParams
             className="mt-6 scroll-mt-6 space-y-5 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm"
           >
             <input type="hidden" name="language" value={language} />
+            <input type="hidden" name="segment" value={segment} />
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <h2 className="text-lg font-semibold">{title}</h2>
+                <h2 className="text-lg font-semibold">{segmentLabel}（{title}）</h2>
                 <p className="mt-1 text-xs text-neutral-500">{note}</p>
               </div>
               {row?.updated_at ? (
@@ -112,17 +138,17 @@ export default async function MailTemplatesPage({ searchParams }: { searchParams
 
             <div className="space-y-1.5">
               <label htmlFor={`thank-you-subject-${language}`} className="text-sm font-medium text-neutral-800">件名</label>
-              <input id={`thank-you-subject-${language}`} name="subject" defaultValue={row?.subject ?? fallback.subject} required maxLength={THANK_YOU_SUBJECT_MAX} className={`${field} min-h-11`} />
+              <input key={`${segment}-${language}-subject`} id={`thank-you-subject-${language}`} name="subject" defaultValue={row?.subject ?? fallback.subject} required maxLength={THANK_YOU_SUBJECT_MAX} className={`${field} min-h-11`} />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor={`thank-you-body-${language}`} className="text-sm font-medium text-neutral-800">本文</label>
-              <textarea id={`thank-you-body-${language}`} name="body" defaultValue={row?.body ?? fallback.body} required maxLength={THANK_YOU_BODY_MAX} rows={20} className={`${field} resize-y font-mono text-[13px] leading-relaxed`} />
+              <textarea key={`${segment}-${language}-body`} id={`thank-you-body-${language}`} name="body" defaultValue={row?.body ?? fallback.body} required maxLength={THANK_YOU_BODY_MAX} rows={20} className={`${field} resize-y font-mono text-[13px] leading-relaxed`} />
             </div>
 
             <div className="flex justify-end">
               <button type="submit" disabled={notReady} className="min-h-11 rounded-lg bg-neutral-900 px-5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-50">
-                {language === "en" ? "英語版を保存する" : "日本語版を保存する"}
+                {segmentLabel}の{language === "en" ? "英語版" : "日本語版"}を保存する
               </button>
             </div>
           </form>

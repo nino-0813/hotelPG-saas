@@ -27,6 +27,11 @@ import {
 import { cancelReservation } from "@/app/actions/cancelReservation";
 import { BulkNightlyRates } from "./bulk-nightly-rates";
 import { CancellationNotice } from "@/app/reservation/cancel/cancellation-notice";
+import {
+  THANK_YOU_SEGMENTS,
+  leftoverNoteMarker,
+  type ThankYouSegment,
+} from "@/lib/mail/thank-you";
 import { summarizeMultipleSyncResults } from "@/lib/ical/sync-summary";
 import { roomTypeLabel } from "@/lib/room-type-labels";
 import {
@@ -579,7 +584,7 @@ function ReservationDetail({
       setError(null);
       const res =
         mailKind === "thank_you"
-          ? await getThankYouEmailDraft(reservation.id, language)
+          ? await getThankYouEmailDraft(reservation.id, language, emailDraft.segment)
           : await getCheckInEmailDraft(reservation.id, language);
       if (res?.error) {
         setError(res.error);
@@ -589,10 +594,29 @@ function ReservationDetail({
     });
   };
 
+  const handleThankYouSegmentChange = (segment: ThankYouSegment) => {
+    if (!emailDraft || emailDraft.mailKind !== "thank_you") return;
+    const { language, to } = emailDraft;
+    startDraft(async () => {
+      setError(null);
+      const res = await getThankYouEmailDraft(reservation.id, language, segment);
+      if (res?.error) setError(res.error);
+      else if (res?.draft) setEmailDraft({ ...res.draft, to });
+    });
+  };
+
   const handleConfirmSend = () => {
     startSend(async () => {
       setError(null);
       if (!emailDraft) return;
+
+      if (emailDraft.mailKind === "thank_you") {
+        const marker = leftoverNoteMarker(emailDraft.body);
+        if (marker) {
+          setError(`本文に「${marker}」の行が残っています。お客さま向けのひと言に書き換えるか、その行を消してから送信してください。`);
+          return;
+        }
+      }
 
       const toTrimmed = emailDraft.to.trim();
       if (!toTrimmed) {
@@ -718,11 +742,41 @@ function ReservationDetail({
                 {emailDraft.mailKind === "reservation_confirmed"
                   ? "この内容で予約確定のご案内メールを送信します（宛先は送信直前に変更できます）"
                   : emailDraft.mailKind === "thank_you"
-                    ? "この内容でサンキューメールを送信します。この画面で直した内容は今回の送信だけに使われます（いつもの文面は「メール文面」画面で変更）"
+                    ? "お客さまの種類と言語を選ぶと文面が切り替わります（切り替えると、この画面で直した内容は元に戻ります）。直した内容は今回の送信だけに使われ、いつもの文面は「メール文面」画面で変えられます"
                     : "この内容でチェックインメールを送信します（宛先は送信直前に変更できます）"}
               </div>
             </div>
             <div className="space-y-3 px-4 py-4 text-sm sm:px-6 sm:py-5">
+              {emailDraft.mailKind === "thank_you" ? (
+                <div className="grid gap-1.5 sm:grid-cols-[100px_1fr] sm:items-start sm:gap-3">
+                  <div className="text-xs font-medium text-neutral-500 sm:pt-2">
+                    お客さま
+                  </div>
+                  <div
+                    className="flex w-fit flex-wrap gap-1 rounded-md border border-neutral-300 bg-neutral-100 p-1"
+                    role="group"
+                    aria-label="お客さまの種類"
+                  >
+                    {THANK_YOU_SEGMENTS.map(({ segment, label }) => (
+                      <button
+                        key={segment}
+                        type="button"
+                        aria-pressed={(emailDraft.segment ?? "general") === segment}
+                        onClick={() => handleThankYouSegmentChange(segment)}
+                        disabled={draftPending || sending}
+                        className={clsx(
+                          "min-h-9 rounded px-3 text-xs font-medium transition-colors disabled:opacity-50",
+                          (emailDraft.segment ?? "general") === segment
+                            ? "bg-white text-neutral-950 shadow-sm"
+                            : "text-neutral-600 hover:text-neutral-950",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {emailDraft.mailKind !== "reservation_confirmed" ? (
                 <div className="grid gap-1.5 sm:grid-cols-[100px_1fr] sm:items-start sm:gap-3">
                   <div className="text-xs font-medium text-neutral-500 sm:pt-2">
