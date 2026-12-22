@@ -3,6 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { sendMail } from "@/lib/gmail";
 import { buildReservationConfirmedEmail } from "@/lib/mail/reservation-confirmed";
+import {
+  DEFAULT_THANK_YOU_BODY,
+  DEFAULT_THANK_YOU_SUBJECT,
+  THANK_YOU_TEMPLATE_KEY,
+  fillThankYouTemplate,
+} from "@/lib/mail/thank-you";
 import { reservationBreakfastFee, reservationRevenue, withReservationAmounts } from "@/lib/revenue";
 import { dateOrdinal, stayDates, sumNightlyRates, validateNightlyRates, type NightlyRate } from "@/lib/reservations/nightly-rates";
 import { createClient } from "@/lib/supabase/server";
@@ -641,7 +647,7 @@ export type GuestEmailDraft = {
   subject: string;
   body: string;
   from: string;
-  mailKind: "check_in" | "reservation_confirmed";
+  mailKind: "check_in" | "reservation_confirmed" | "thank_you";
   language: GuestEmailLanguage;
 };
 
@@ -758,6 +764,54 @@ export async function getCheckInEmailDraft(
   language?: GuestEmailLanguage,
 ) {
   return await buildCheckInEmailDraft(reservationId, language);
+}
+
+/** サンキューメール：「メール文面」画面で保存した文面に、お名前などを差し込んで開く */
+async function buildThankYouEmailDraft(
+  reservationId: string,
+): Promise<{ draft?: GuestEmailDraft; error?: string }> {
+  const supabase = await createClient();
+  const { data: r, error } = await supabase
+    .from("reservations")
+    .select("id, guest_name, guest_email, check_in_date, check_out_date, rooms(room_number, properties(code))")
+    .eq("id", reservationId)
+    .single();
+
+  if (error || !r) return { error: error?.message ?? "予約が見つかりません" };
+  if (!r.guest_email) return { error: "メールアドレスが未設定です" };
+
+  // 保存先がまだ無い（SQL未実行）・読めないときは既定の文面で開く
+  const { data: template, error: templateError } = await supabase
+    .from("guest_mail_templates")
+    .select("subject, body")
+    .eq("key", THANK_YOU_TEMPLATE_KEY)
+    .maybeSingle();
+  if (templateError) {
+    console.error("[thank-you mail] template read failed", templateError);
+  }
+
+  const { propCode } = splitReservationRoomJoin(r);
+  const values = {
+    guestName: r.guest_name,
+    propertyName: propertyLabelFromCode(propCode),
+    checkInDate: r.check_in_date,
+    checkOutDate: r.check_out_date,
+  };
+
+  return {
+    draft: {
+      to: r.guest_email,
+      subject: fillThankYouTemplate(template?.subject ?? DEFAULT_THANK_YOU_SUBJECT, values),
+      body: fillThankYouTemplate(template?.body ?? DEFAULT_THANK_YOU_BODY, values),
+      from: process.env.GMAIL_SENDER_EMAIL || "me",
+      mailKind: "thank_you",
+      language: "ja",
+    },
+  };
+}
+
+export async function getThankYouEmailDraft(reservationId: string) {
+  return await buildThankYouEmailDraft(reservationId);
 }
 
 export async function getReservationConfirmedEmailDraft(

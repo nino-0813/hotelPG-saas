@@ -78,6 +78,8 @@ export type Reservation = {
   guest_mail_check_in_sent_at?: string | null;
   /** Dashboard Gmail: last reservation-confirmed mail sent at */
   guest_mail_reservation_confirmed_sent_at?: string | null;
+  /** Dashboard Gmail: last thank-you (review request) mail sent at */
+  guest_mail_thank_you_sent_at?: string | null;
   created_at: string;
   updated_at: string;
   guest_cancellation_token?: string;

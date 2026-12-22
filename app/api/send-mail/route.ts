@@ -66,7 +66,8 @@ export async function POST(req: NextRequest) {
     if (
       typeof reservationIdRaw === "string" &&
       (mailKindRaw === "check_in" ||
-        mailKindRaw === "reservation_confirmed")
+        mailKindRaw === "reservation_confirmed" ||
+        mailKindRaw === "thank_you")
     ) {
       const reservationId = reservationIdRaw.trim();
       const uuidRe =
@@ -83,7 +84,9 @@ export async function POST(req: NextRequest) {
           const patch =
             mailKindRaw === "check_in"
               ? { guest_mail_check_in_sent_at: nowIso }
-              : { guest_mail_reservation_confirmed_sent_at: nowIso };
+              : mailKindRaw === "thank_you"
+                ? { guest_mail_thank_you_sent_at: nowIso }
+                : { guest_mail_reservation_confirmed_sent_at: nowIso };
           const { error: upErr } = await supabase
             .from("reservations")
             .update(patch)
@@ -95,7 +98,9 @@ export async function POST(req: NextRequest) {
           const logAction =
             mailKindRaw === "check_in"
               ? "mail_check_in_sent"
-              : "mail_reservation_confirmed_sent";
+              : mailKindRaw === "thank_you"
+                ? "mail_thank_you_sent"
+                : "mail_reservation_confirmed_sent";
           const { error: logErr } = await supabase.from("reservation_logs").insert({
             reservation_id: reservationId,
             action: logAction,

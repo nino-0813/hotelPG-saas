@@ -18,6 +18,7 @@ const ADMIN_NAV_ITEMS = [
   { href: "/refunds", label: "返金管理", icon: "pricing" },
   { href: "/rakuten-inventory", label: "楽天在庫" },
   { href: "/external-calendars", label: "外部連携" },
+  { href: "/mail-templates", label: "メール文面" },
 ] as const;
 
 function NavIcon({ name }: { name: string }) {

@@ -18,6 +18,7 @@ import {
   deleteReservation,
   getCheckInEmailDraft,
   getReservationConfirmedEmailDraft,
+  getThankYouEmailDraft,
   syncExternalCalendars,
   updateReservation,
   type GuestEmailDraft,
@@ -562,6 +563,15 @@ function ReservationDetail({
     });
   };
 
+  const handleSendThankYouEmail = () => {
+    startDraft(async () => {
+      setError(null);
+      const res = await getThankYouEmailDraft(reservation.id);
+      if (res?.error) setError(res.error);
+      else if (res?.draft) setEmailDraft(res.draft);
+    });
+  };
+
   const handleEmailLanguageChange = (language: GuestEmailLanguage) => {
     if (!emailDraft || emailDraft.mailKind !== "check_in") return;
     startDraft(async () => {
@@ -703,7 +713,9 @@ function ReservationDetail({
               <div className="mt-0.5 text-xs text-neutral-500">
                 {emailDraft.mailKind === "reservation_confirmed"
                   ? "この内容で予約確定のご案内メールを送信します（宛先は送信直前に変更できます）"
-                  : "この内容でチェックインメールを送信します（宛先は送信直前に変更できます）"}
+                  : emailDraft.mailKind === "thank_you"
+                    ? "この内容でサンキューメールを送信します。この画面で直した内容は今回の送信だけに使われます（いつもの文面は「メール文面」画面で変更）"
+                    : "この内容でチェックインメールを送信します（宛先は送信直前に変更できます）"}
               </div>
             </div>
             <div className="space-y-3 px-4 py-4 text-sm sm:px-6 sm:py-5">
@@ -918,6 +930,10 @@ function ReservationDetail({
                 reservation.guest_mail_reservation_confirmed_sent_at,
               )}
             </li>
+            <li>
+              サンキュー:{" "}
+              {guestMailSentLabel(reservation.guest_mail_thank_you_sent_at)}
+            </li>
           </ul>
           <p className="mt-1.5 text-[11px] leading-snug text-neutral-500">
             ダッシュボードから送信に成功したときのみ記録されます（再送するたびに日時が更新されます）。
@@ -958,6 +974,19 @@ function ReservationDetail({
             }
           >
             {draftPending ? "作成中..." : "予約確定メール送信"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSendThankYouEmail}
+            disabled={pending || sending || draftPending || !reservation.guest_email}
+            className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            title={
+              reservation.guest_email
+                ? "お礼とGoogleクチコミのお願いのメールを送信"
+                : "メールアドレスがないため送信できません"
+            }
+          >
+            {draftPending ? "作成中..." : "サンキューメール送信"}
           </button>
           <button
             type="button"
