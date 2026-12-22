@@ -573,10 +573,14 @@ function ReservationDetail({
   };
 
   const handleEmailLanguageChange = (language: GuestEmailLanguage) => {
-    if (!emailDraft || emailDraft.mailKind !== "check_in") return;
+    if (!emailDraft || emailDraft.mailKind === "reservation_confirmed") return;
+    const mailKind = emailDraft.mailKind;
     startDraft(async () => {
       setError(null);
-      const res = await getCheckInEmailDraft(reservation.id, language);
+      const res =
+        mailKind === "thank_you"
+          ? await getThankYouEmailDraft(reservation.id, language)
+          : await getCheckInEmailDraft(reservation.id, language);
       if (res?.error) {
         setError(res.error);
       } else if (res?.draft) {
@@ -719,7 +723,7 @@ function ReservationDetail({
               </div>
             </div>
             <div className="space-y-3 px-4 py-4 text-sm sm:px-6 sm:py-5">
-              {emailDraft.mailKind === "check_in" ? (
+              {emailDraft.mailKind !== "reservation_confirmed" ? (
                 <div className="grid gap-1.5 sm:grid-cols-[100px_1fr] sm:items-start sm:gap-3">
                   <div className="text-xs font-medium text-neutral-500 sm:pt-2">
                     言語

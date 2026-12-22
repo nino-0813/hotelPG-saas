@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { sendMail } from "@/lib/gmail";
 import { buildReservationConfirmedEmail } from "@/lib/mail/reservation-confirmed";
 import {
-  DEFAULT_THANK_YOU_BODY,
-  DEFAULT_THANK_YOU_SUBJECT,
-  THANK_YOU_TEMPLATE_KEY,
+  defaultThankYouTemplate,
   fillThankYouTemplate,
+  thankYouTemplateKey,
 } from "@/lib/mail/thank-you";
 import { reservationBreakfastFee, reservationRevenue, withReservationAmounts } from "@/lib/revenue";
 import { dateOrdinal, stayDates, sumNightlyRates, validateNightlyRates, type NightlyRate } from "@/lib/reservations/nightly-rates";
@@ -769,6 +768,7 @@ export async function getCheckInEmailDraft(
 /** サンキューメール：「メール文面」画面で保存した文面に、お名前などを差し込んで開く */
 async function buildThankYouEmailDraft(
   reservationId: string,
+  requestedLanguage?: GuestEmailLanguage,
 ): Promise<{ draft?: GuestEmailDraft; error?: string }> {
   const supabase = await createClient();
   const { data: r, error } = await supabase
@@ -780,11 +780,14 @@ async function buildThankYouEmailDraft(
   if (error || !r) return { error: error?.message ?? "予約が見つかりません" };
   if (!r.guest_email) return { error: "メールアドレスが未設定です" };
 
+  // 言語は指定がなければお名前から推定（チェックインメールと同じ）
+  const language = requestedLanguage ?? detectGuestEmailLanguage(r.guest_name);
+
   // 保存先がまだ無い（SQL未実行）・読めないときは既定の文面で開く
   const { data: template, error: templateError } = await supabase
     .from("guest_mail_templates")
     .select("subject, body")
-    .eq("key", THANK_YOU_TEMPLATE_KEY)
+    .eq("key", thankYouTemplateKey(language))
     .maybeSingle();
   if (templateError) {
     console.error("[thank-you mail] template read failed", templateError);
@@ -798,20 +801,25 @@ async function buildThankYouEmailDraft(
     checkOutDate: r.check_out_date,
   };
 
+  const fallback = defaultThankYouTemplate(language);
+
   return {
     draft: {
       to: r.guest_email,
-      subject: fillThankYouTemplate(template?.subject ?? DEFAULT_THANK_YOU_SUBJECT, values),
-      body: fillThankYouTemplate(template?.body ?? DEFAULT_THANK_YOU_BODY, values),
+      subject: fillThankYouTemplate(template?.subject ?? fallback.subject, values, language),
+      body: fillThankYouTemplate(template?.body ?? fallback.body, values, language),
       from: process.env.GMAIL_SENDER_EMAIL || "me",
       mailKind: "thank_you",
-      language: "ja",
+      language,
     },
   };
 }
 
-export async function getThankYouEmailDraft(reservationId: string) {
-  return await buildThankYouEmailDraft(reservationId);
+export async function getThankYouEmailDraft(
+  reservationId: string,
+  language?: GuestEmailLanguage,
+) {
+  return await buildThankYouEmailDraft(reservationId, language);
 }
 
 export async function getReservationConfirmedEmailDraft(
